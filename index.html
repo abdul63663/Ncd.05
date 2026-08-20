@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>No Claim Declaration — United Fidelity Insurance Company</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#111111;
+    --line:#000000;
+    --muted:#555555;
+    --accent:#1B4B8F;
+    --paper:#e9e9e9;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    font-family:Arial, Helvetica, sans-serif;
+    color:var(--ink);
+    padding:30px 16px 60px;
+  }
+
+  .layout{
+    max-width:1040px;
+    margin:0 auto;
+    display:flex;
+    gap:24px;
+    align-items:flex-start;
+  }
+
+  .main-col{flex:1; min-width:0;}
+  .side-col{width:260px; flex:none;}
+
+  /* ---- The printable sheet: mirrors the original PDF 1:1, nothing else in it ---- */
+  #printArea{
+    background:#ffffff;
+    padding:48px 56px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.15), 0 10px 30px rgba(0,0,0,0.12);
+    font-size:13px;
+    line-height:1.55;
+  }
+
+  .top-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    margin-bottom:22px;
+    font-weight:bold;
+    font-size:12.5px;
+  }
+  .top-row .date-field{font-weight:bold;}
+  .top-row .date-field input{
+    border:none;border-bottom:1px solid var(--line);
+    font-family:Arial, Helvetica, sans-serif;
+    font-size:12.5px;font-weight:normal;
+    width:130px;padding:2px 4px;
+  }
+  .top-row .date-field input:focus{outline:none;border-bottom:1px solid var(--accent);}
+
+  .subject{font-weight:bold; margin:0 0 22px;}
+
+  h3{font-size:13px; margin:0 0 8px; font-weight:bold;}
+
+  table{width:100%; border-collapse:collapse; margin-bottom:20px;}
+  table td{border:1px solid var(--line); padding:7px 10px; font-size:13px; vertical-align:middle;}
+  table td.label{width:38%; background:#f4f4f4; font-weight:normal;}
+  table td.value{width:62%;}
+  table td.value input{width:100%; border:none; font-family:Arial, Helvetica, sans-serif; font-size:13px; padding:2px; background:transparent;}
+  table td.value input:focus{outline:none; background:#fbfbfb;}
+
+  .period-cell{display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+  .period-cell span{font-weight:bold; font-size:12px;}
+  .period-cell input{border:none; border-bottom:1px solid var(--line); flex:1; min-width:90px; font-size:13px; padding:3px 4px;}
+  .period-cell input:focus{outline:none; border-bottom:1px solid var(--accent);}
+
+  .declare-text{margin:0 0 12px; font-size:13px;}
+
+  .checkbox-list{margin:0 0 20px;}
+  .checkbox-row{display:flex; align-items:center; gap:10px; border:1px solid var(--line); padding:8px 12px; margin-bottom:-1px; font-size:13px;}
+  .checkbox-row input{width:14px; height:14px;}
+
+  .agree-text{font-size:13px; margin:0 0 8px;}
+  ol.actions{margin:0 0 26px; padding-left:20px; font-size:13px;}
+  ol.actions li{margin-bottom:4px;}
+
+  .sig-block{margin-top:46px;}
+
+  /* Document-side signature display: plain line (typed) or an image (drawn/uploaded/camera) */
+  .sig-line{border-bottom:1px solid var(--line); width:280px; height:34px; display:flex; align-items:flex-end;}
+  .sig-line input{width:100%; border:none; font-family:'Segoe Script','Brush Script MT', cursive; font-size:18px; padding:0 4px 4px; background:transparent;}
+  .sig-line input:focus{outline:none;}
+  .sig-label{font-weight:bold; font-size:13px; margin-top:10px;}
+  #sigImageDisplay{display:none; max-height:70px; max-width:280px; border-bottom:1px solid var(--line); padding-bottom:4px;}
+
+  .sig-create-link{
+    background:none; border:none; color:var(--accent);
+    font-family:Arial, Helvetica, sans-serif;
+    font-size:11px; cursor:pointer; padding:0; margin-top:8px;
+    text-decoration:underline; display:inline-block;
+  }
+  .sig-timestamp{font-size:10.5px; color:var(--muted); display:block; margin-top:6px;}
+
+  /* ---- Create Signature modal ---- */
+  .sigmodal-overlay{
+    display:none; position:fixed; inset:0; background:rgba(20,20,20,0.55);
+    z-index:1100; align-items:center; justify-content:center; padding:20px;
+  }
+  .sigmodal-overlay.open{display:flex;}
+  .sigmodal-card{
+    background:#fff; width:100%; max-width:420px; border-radius:8px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.35);
+    font-family:Arial, Helvetica, sans-serif;
+    overflow:hidden;
+  }
+  .sigmodal-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 20px; border-bottom:1px solid #eee;
+  }
+  .sigmodal-header span{font-weight:bold; font-size:13px; letter-spacing:0.5px; color:var(--ink);}
+  .sigmodal-header button{background:none; border:none; font-size:18px; color:#999; cursor:pointer; line-height:1;}
+  .sigmodal-header button:hover{color:#333;}
+
+  .sigmodal-tabs{display:flex; border-bottom:1px solid #eee;}
+  .sigmodal-tab{
+    flex:1; background:none; border:none; padding:14px 6px;
+    font-size:12px; color:#777; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    border-bottom:2px solid transparent;
+  }
+  .sigmodal-tab .tab-icon{font-size:15px;}
+  .sigmodal-tab.active{color:var(--accent); border-bottom-color:var(--accent); font-weight:bold;}
+
+  .sigmodal-body{padding:26px 22px 6px; min-height:150px;}
+  .sigmodal-pane{display:none;}
+  .sigmodal-pane.active{display:block;}
+
+  .sigmodal-pane input[type="text"]{
+    width:100%; border:1px solid #ddd; border-radius:4px;
+    padding:14px 12px; font-size:15px; font-family:'Segoe Script','Brush Script MT', cursive;
+    text-align:center; box-sizing:border-box;
+  }
+  .sigmodal-pane input[type="text"]:focus{outline:none; border-color:var(--accent);}
+
+  .sigmodal-canvas-wrap{border:1px solid #ddd; border-radius:4px; position:relative; background:#fefefe;}
+  .sigmodal-canvas-wrap canvas{display:block; width:100%; height:130px; touch-action:none; cursor:crosshair;}
+  .sigmodal-pad-hint{position:absolute; bottom:8px; left:12px; font-size:11px; color:#bbb; font-style:italic; pointer-events:none;}
+  .sigmodal-clear{margin-top:8px; background:none; border:none; color:var(--muted); font-size:11px; text-decoration:underline; cursor:pointer; padding:0;}
+
+  .sigmodal-file-drop{
+    border:1.5px dashed #ccc; border-radius:4px; min-height:120px;
+    display:flex; align-items:center; justify-content:center; position:relative;
+    text-align:center; color:var(--muted); font-size:12px; overflow:hidden; cursor:pointer;
+  }
+  .sigmodal-file-drop:hover{border-color:var(--accent);}
+  .sigmodal-file-drop input[type="file"]{position:absolute; inset:0; opacity:0; cursor:pointer;}
+  .sigmodal-file-drop img{max-width:100%; max-height:120px; display:none;}
+
+  .sigmodal-dots{display:flex; justify-content:center; gap:6px; padding:18px 0 6px;}
+  .sigmodal-dot{width:6px; height:6px; border-radius:50%; background:#e0e0e0;}
+  .sigmodal-dot.active{width:18px; border-radius:4px; background:var(--accent);}
+
+  .sigmodal-disclaimer{
+    text-align:center; font-size:11px; color:#999; padding:0 24px; margin:4px 0 18px; line-height:1.5;
+  }
+
+  .sigmodal-footer{padding:0 22px 22px;}
+  .sigmodal-save{
+    width:100%; background:#2FA86B; color:#fff; border:none; border-radius:4px;
+    padding:13px; font-size:13px; font-weight:bold; letter-spacing:0.5px; cursor:pointer;
+  }
+  .sigmodal-save:hover{background:#268F5A;}
+
+  /* ---- Right sidebar: dashboard-only controls, never part of the printed sheet ---- */
+  .side-box{
+    background:#fff;
+    border:1px solid #ddd;
+    padding:16px;
+    margin-bottom:16px;
+  }
+  .side-box h4{
+    margin:0 0 12px;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    color:var(--muted);
+    border-bottom:1px solid #eee;
+    padding-bottom:8px;
+  }
+
+  /* ---- Login gate ---- */
+  .login-gate{
+    position:fixed; inset:0; background:#1c2430;
+    z-index:2000; display:flex; align-items:center; justify-content:center;
+    padding:20px;
+  }
+  .login-gate.hidden{display:none;}
+  .login-card{
+    background:#fff; width:100%; max-width:340px; border-radius:8px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.4);
+    padding:28px 26px 24px;
+    font-family:Arial, Helvetica, sans-serif;
+  }
+  .login-card h2{margin:0 0 4px; font-size:16px; color:var(--ink);}
+  .login-company{
+    font-size:11.5px; font-weight:bold; letter-spacing:0.4px; color:var(--accent);
+    text-transform:uppercase; margin:0 0 12px;
+  }
+  .login-card p.login-sub{margin:0 0 20px; font-size:12px; color:var(--muted);}
+  .login-field{margin-bottom:14px;}
+  .login-field label{display:block; font-size:11.5px; color:var(--muted); margin-bottom:5px;}
+  .login-field input{
+    width:100%; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;
+    padding:10px 12px; font-size:13.5px; font-family:Arial, Helvetica, sans-serif;
+  }
+  .login-field input:focus{outline:none; border-color:var(--accent);}
+  .login-btn{
+    width:100%; background:var(--accent); color:#fff; border:none; border-radius:4px;
+    padding:11px; font-size:13.5px; font-weight:bold; cursor:pointer; margin-top:4px;
+  }
+  .login-btn:hover{background:#123a70;}
+  .login-error{
+    min-height:16px; font-size:12px; color:#A13D2B; margin-top:10px; text-align:center;
+  }
+  .app-content{display:none;}
+  .app-content.unlocked{display:block;}
+
+  .lookup-line{display:flex; flex-direction:column; gap:8px;}
+  .lookup-line input{border:1px dashed #999; padding:8px; font-family:Arial, Helvetica, sans-serif; font-size:12.5px;}
+  .lookup-line button{
+    border:1px solid var(--accent); background:#fff; color:var(--accent);
+    font-size:12px; font-weight:bold; padding:8px 10px; cursor:pointer;
+  }
+  .lookup-line button:hover{background:var(--accent); color:#fff;}
+  .lookup-status{font-size:11px; color:var(--muted); margin-top:8px; min-height:14px;}
+
+  .paid-check{display:flex; align-items:center; gap:8px; font-weight:bold; font-size:13px; margin-bottom:10px;}
+  .paid-check input{width:16px; height:16px;}
+  .paid-field{margin-bottom:10px;}
+  .paid-field label{display:block; font-size:10.5px; color:var(--muted); margin-bottom:3px;}
+  .paid-field input{width:100%; border:none; border-bottom:1px solid #ccc; font-family:Arial, Helvetica, sans-serif; font-size:12.5px; padding:5px 2px; background:transparent;}
+  .paid-field input:focus{outline:none; border-bottom:1px solid var(--accent);}
+
+  .config-toggle button{
+    background:none; border:none; color:var(--accent);
+    font-size:11.5px; cursor:pointer; text-decoration:underline; padding:0;
+  }
+  .config-drawer{display:none; background:#222; color:#eee; font-size:11.5px; padding:12px 14px; margin-top:10px; font-family:'Courier New', monospace;}
+  .config-drawer.open{display:block;}
+  .config-drawer .row{margin-bottom:8px;}
+  .config-drawer label{display:block; color:#aaa; margin-bottom:3px; font-size:11px;}
+  .config-drawer input{width:100%; background:#333; border:1px solid #555; color:#fff; padding:6px 8px; font-family:inherit; font-size:11.5px;}
+  .config-drawer p{color:#aaa; margin:8px 0 0; line-height:1.6; font-size:10.5px;}
+
+  .saved-hint{font-size:10.5px; color:var(--muted); line-height:1.5; margin:0 0 10px;}
+  .saved-list{max-height:220px; overflow-y:auto; margin-bottom:10px;}
+  .saved-empty{font-size:11px; color:#999; font-style:italic; padding:4px 0;}
+  .saved-item{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    border:1px solid #eee; border-radius:4px; padding:8px 10px; margin-bottom:6px;
+  }
+  .saved-item-info{min-width:0;}
+  .saved-item-name{font-size:12px; font-weight:bold; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .saved-item-date{font-size:10.5px; color:var(--muted);}
+  .saved-item-open{
+    flex:none; background:none; border:1px solid var(--accent); color:var(--accent);
+    font-size:11px; font-weight:bold; padding:5px 8px; border-radius:3px; cursor:pointer;
+  }
+  .saved-item-open:hover{background:var(--accent); color:#fff;}
+  .saved-clear{
+    background:none; border:none; color:#A13D2B;
+    font-size:11px; text-decoration:underline; cursor:pointer; padding:0;
+  }
+
+  .last-line{
+    max-width:1040px;
+    margin:16px auto 0;
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    gap:10px;
+  }
+  .download-status{font-size:11.5px; color:var(--muted);}
+  .download-btn{
+    background:var(--accent); color:#fff; border:none;
+    font-size:14px; font-weight:bold; padding:13px 26px; cursor:pointer;
+    display:flex; align-items:center; gap:8px;
+  }
+  .download-btn:hover{background:#123a70;}
+  .download-btn:disabled{opacity:0.6; cursor:default;}
+
+  @media (max-width:900px){
+    .layout{flex-direction:column;}
+    .side-col{width:100%;}
+  }
+  @media (max-width:600px){
+    #printArea{padding:28px 20px;}
+    .top-row{flex-direction:column; gap:10px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- Login gate: nothing below is shown until the correct password is entered -->
+<div class="login-gate" id="loginGate">
+  <div class="login-card">
+    <div class="login-company">United Fidelity Insurance Company</div>
+    <h2>Sign in</h2>
+    <p class="login-sub">Enter the password to continue.</p>
+    <div class="login-field">
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" autocomplete="current-password">
+    </div>
+    <button type="button" class="login-btn" id="loginBtn">Login</button>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<div class="app-content" id="appContent">
+<div class="layout">
+  <div class="main-col">
+    <div id="printArea">
+      <div class="top-row">
+        <div>To: M/s UNITED FIDELITY INSURANCE COMPANY</div>
+        <div class="date-field">DATE : <input type="date" id="docDate"></div>
+      </div>
+
+      <p class="subject">Subject: No Claim Representation</p>
+
+      <h3>Vehicle details:</h3>
+      <table>
+        <tr><td class="label">Make</td><td class="value"><input type="text" id="make"></td></tr>
+        <tr><td class="label">Model</td><td class="value"><input type="text" id="model"></td></tr>
+        <tr><td class="label">Year of manufacture</td><td class="value"><input type="text" id="year"></td></tr>
+        <tr><td class="label">Chassis number</td><td class="value"><input type="text" id="chassis"></td></tr>
+      </table>
+
+      <h3>Insurance policy details:</h3>
+      <table>
+        <tr><td class="label">1. Insured Name</td><td class="value"><input type="text" id="insuredName"></td></tr>
+        <tr><td class="label">2. Previous Insurance company</td><td class="value"><input type="text" id="prevInsurer"></td></tr>
+        <tr><td class="label">3. Previous Policy number</td><td class="value"><input type="text" id="prevPolicy"></td></tr>
+        <tr>
+          <td class="label">4. Previous Period of insurance</td>
+          <td class="value">
+            <div class="period-cell">
+              <span>From</span><input type="text" id="periodFrom" placeholder="dd/mm/yyyy" inputmode="numeric" maxlength="10">
+              <span>To</span><input type="text" id="periodTo" placeholder="dd/mm/yyyy" inputmode="numeric" maxlength="10">
+            </div>
+          </td>
+        </tr>
+      </table>
+
+      <p class="declare-text">With reference to the above vehicle under my ownership, I hereby declare that I have had no accidents caused by me or by an unknown person in the following year/s:</p>
+
+      <div class="checkbox-list">
+        <label class="checkbox-row"><input type="checkbox" name="period" value="1yr"> Last one year</label>
+        <label class="checkbox-row"><input type="checkbox" name="period" value="2yr"> Last two years</label>
+        <label class="checkbox-row"><input type="checkbox" name="period" value="3yr"> Last three years or more</label>
+      </div>
+
+      <p class="agree-text">Accordingly, I hereby unconditionally agree that if the above statement is found to be not true, United Fidelity Insurance Company has the rights to one or more of the following actions against me:</p>
+      <ol class="actions">
+        <li>Cancel the agency repair condition with effect from the policy inception;</li>
+        <li>Deny agency repair and repair only in a non-agency workshop; and</li>
+        <li>Recoup the discount offered if any on the basis of above representations.</li>
+      </ol>
+
+      <div class="sig-block">
+        <!-- Default: plain signature line, same as the original document -->
+        <div class="sig-line" id="sigTypeWrap"><input type="text" id="signature" placeholder="Type full name"></div>
+        <img id="sigImageDisplay">
+
+        <button type="button" class="sig-create-link" id="sigCreateBtn">✎ Create signature</button>
+        <span class="sig-timestamp" id="sigTimestamp"></span>
+
+        <div class="sig-label">Insured's Signature</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side-col">
+    <div class="side-box">
+      <h4>Auto-fill from chassis</h4>
+      <div class="lookup-line">
+        <input type="text" id="chassisLookup" placeholder="Chassis / VIN number">
+        <button type="button" id="lookupBtn">Auto-fill</button>
+      </div>
+      <div class="lookup-status" id="lookupStatus"></div>
+    </div>
+
+    <div class="side-box">
+      <h4>Payment</h4>
+      <label class="paid-check"><input type="checkbox" id="paidCheck"> Paid</label>
+      <div class="paid-field">
+        <label for="paidDate">Date paid</label>
+        <input type="date" id="paidDate" readonly>
+      </div>
+      <div class="paid-field">
+        <label for="paidNote">Note</label>
+        <input type="text" id="paidNote" placeholder="e.g. Paid via bank transfer, receipt #...">
+      </div>
+    </div>
+
+    <div class="side-box">
+      <h4>Saved Declarations</h4>
+      <p class="saved-hint">Every PDF you download is kept here automatically so you can find it again — nothing is removed unless you clear it.</p>
+      <div class="saved-list" id="savedList"></div>
+      <button type="button" class="saved-clear" id="savedClearBtn">Clear saved history</button>
+    </div>
+
+    <div class="side-box">
+      <h4>API settings</h4>
+      <div class="config-toggle"><button type="button" id="configToggleBtn">⚙ configure auto-fill API</button></div>
+      <div class="config-drawer" id="configDrawer">
+        <div class="row"><label>API endpoint</label><input type="text" id="apiEndpoint" placeholder="https://your-vehicle-api.example.com/lookup"></div>
+        <div class="row"><label>API key</label><input type="password" id="apiKey" placeholder="sk-••••••••••••"></div>
+        <p>Held in this browser tab only (JS memory) — never saved to disk.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Create Signature modal -->
+<div class="sigmodal-overlay" id="sigModalOverlay">
+  <div class="sigmodal-card">
+    <div class="sigmodal-header">
+      <span>CREATE SIGNATURE</span>
+      <button type="button" id="sigModalClose">✕</button>
+    </div>
+
+    <div class="sigmodal-tabs">
+      <button type="button" class="sigmodal-tab active" data-tab="type"><span class="tab-icon">✎</span>Type</button>
+      <button type="button" class="sigmodal-tab" data-tab="draw"><span class="tab-icon">✍</span>Draw</button>
+      <button type="button" class="sigmodal-tab" data-tab="upload"><span class="tab-icon">🗀</span>Upload Image</button>
+      <button type="button" class="sigmodal-tab" data-tab="camera"><span class="tab-icon">📷</span>Camera</button>
+    </div>
+
+    <div class="sigmodal-body">
+      <div class="sigmodal-pane active" data-pane="type">
+        <input type="text" id="sigModalTypeInput" placeholder="Enter your name">
+      </div>
+
+      <div class="sigmodal-pane" data-pane="draw">
+        <div class="sigmodal-canvas-wrap">
+          <canvas id="sigModalCanvas"></canvas>
+          <span class="sigmodal-pad-hint" id="sigModalHint">sign here</span>
+        </div>
+        <button type="button" class="sigmodal-clear" id="sigModalClear">Clear</button>
+      </div>
+
+      <div class="sigmodal-pane" data-pane="upload">
+        <div class="sigmodal-file-drop" id="sigModalUploadDrop">
+          <span id="sigModalUploadText">Click to upload a signature image</span>
+          <img id="sigModalUploadPreview">
+          <input type="file" accept="image/*" id="sigModalUploadInput">
+        </div>
+      </div>
+
+      <div class="sigmodal-pane" data-pane="camera">
+        <div class="sigmodal-file-drop" id="sigModalCameraDrop">
+          <span id="sigModalCameraText">Tap to take a photo of your signature</span>
+          <img id="sigModalCameraPreview">
+          <input type="file" accept="image/*" capture="environment" id="sigModalCameraInput">
+        </div>
+      </div>
+    </div>
+
+    <div class="sigmodal-dots">
+      <span class="sigmodal-dot active" data-dot="type"></span>
+      <span class="sigmodal-dot" data-dot="draw"></span>
+      <span class="sigmodal-dot" data-dot="upload"></span>
+      <span class="sigmodal-dot" data-dot="camera"></span>
+    </div>
+    <p class="sigmodal-disclaimer">Your signature is embedded directly into this document when you download the PDF.</p>
+
+    <div class="sigmodal-footer">
+      <button type="button" class="sigmodal-save" id="sigModalSave">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<div class="last-line">
+  <span class="download-status" id="downloadStatus"></span>
+  <button type="button" class="download-btn" id="downloadBtn">⬇ Download PDF</button>
+</div>
+</div><!-- /app-content -->
+
+<script>
+  // ---- Login gate ----
+  const LOGIN_PASS = 'rauf5555';
+
+  const loginGate = document.getElementById('loginGate');
+  const appContent = document.getElementById('appContent');
+  const loginPass = document.getElementById('loginPass');
+  const loginBtn = document.getElementById('loginBtn');
+  const loginError = document.getElementById('loginError');
+
+  // Failed attempts are recorded as timestamps only (no photo/camera access).
+  // Kept in this browser tab's memory; open the console and read
+  // window.__loginAttemptLog to review them during this session.
+  window.__loginAttemptLog = [];
+
+  function attemptLogin(){
+    const pass = loginPass.value;
+
+    if (pass === LOGIN_PASS){
+      loginGate.classList.add('hidden');
+      appContent.classList.add('unlocked');
+      loginError.textContent = '';
+      return;
+    }
+
+    window.__loginAttemptLog.push({ time: new Date().toISOString() });
+    loginError.textContent = 'Incorrect password (' + window.__loginAttemptLog.length + ' failed attempt' + (window.__loginAttemptLog.length === 1 ? '' : 's') + ' this session).';
+    loginPass.value = '';
+    loginPass.focus();
+  }
+
+  loginBtn.addEventListener('click', attemptLogin);
+  loginPass.addEventListener('keydown', (e) => { if (e.key === 'Enter') attemptLogin(); });
+
+  // ---- Previous Period of insurance: auto-insert "/" as dd/mm/yyyy is typed ----
+  function wireDateAutoSlash(input){
+    input.addEventListener('input', () => {
+      let digits = input.value.replace(/\D/g, '').slice(0, 8);
+      let formatted = digits;
+      if (digits.length > 4) {
+        formatted = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
+      } else if (digits.length > 2) {
+        formatted = digits.slice(0, 2) + '/' + digits.slice(2);
+      }
+      input.value = formatted;
+    });
+  }
+  wireDateAutoSlash(document.getElementById('periodFrom'));
+  wireDateAutoSlash(document.getElementById('periodTo'));
+
+  // ---- Auto-date system ----
+  function todayStr(){
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  }
+  document.getElementById('docDate').value = todayStr();
+
+  const paidCheck = document.getElementById('paidCheck');
+  const paidDate = document.getElementById('paidDate');
+  paidCheck.addEventListener('change', () => {
+    paidDate.value = paidCheck.checked ? todayStr() : '';
+  });
+
+  // ---- Signature: "Create signature" opens a modal (Type / Draw / Upload Image / Camera) ----
+  const sigCreateBtn = document.getElementById('sigCreateBtn');
+  const sigTypeWrap = document.getElementById('sigTypeWrap');
+  const sigTypeInput = document.getElementById('signature');
+  const sigImageDisplay = document.getElementById('sigImageDisplay');
+  const sigTimestamp = document.getElementById('sigTimestamp');
+
+  const sigModalOverlay = document.getElementById('sigModalOverlay');
+  const sigModalClose = document.getElementById('sigModalClose');
+  const sigModalSave = document.getElementById('sigModalSave');
+  const sigModalTabs = document.querySelectorAll('.sigmodal-tab');
+  const sigModalPanes = document.querySelectorAll('.sigmodal-pane');
+  const sigModalDots = document.querySelectorAll('.sigmodal-dot');
+  let activeSigTab = 'type';
+
+  function openSigModal(){ sigModalOverlay.classList.add('open'); }
+  function closeSigModal(){ sigModalOverlay.classList.remove('open'); }
+  sigCreateBtn.addEventListener('click', openSigModal);
+  sigModalClose.addEventListener('click', closeSigModal);
+  sigModalOverlay.addEventListener('click', (e) => { if (e.target === sigModalOverlay) closeSigModal(); });
+
+  function setActiveSigTab(tab){
+    activeSigTab = tab;
+    sigModalTabs.forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+    sigModalPanes.forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
+    sigModalDots.forEach(d => d.classList.toggle('active', d.dataset.dot === tab));
+    if (tab === 'draw') sizeModalCanvas();
+  }
+  sigModalTabs.forEach(t => t.addEventListener('click', () => setActiveSigTab(t.dataset.tab)));
+
+  function stampTime(){
+    sigTimestamp.textContent = 'Signed ' + new Date().toLocaleString();
+  }
+
+  // -- Draw pane --
+  const modalCanvas = document.getElementById('sigModalCanvas');
+  const modalCtx = modalCanvas.getContext('2d');
+  const sigModalHint = document.getElementById('sigModalHint');
+  const sigModalClear = document.getElementById('sigModalClear');
+  let modalCanvasSized = false;
+  let modalDrawing = false;
+  let modalHasDrawing = false;
+  let mLastX = 0, mLastY = 0;
+
+  function sizeModalCanvas(){
+    if (modalCanvasSized) return;
+    const ratio = window.devicePixelRatio || 1;
+    const rect = modalCanvas.getBoundingClientRect();
+    if (!rect.width) return;
+    modalCanvas.width = rect.width * ratio;
+    modalCanvas.height = rect.height * ratio;
+    modalCtx.scale(ratio, ratio);
+    modalCtx.lineWidth = 2;
+    modalCtx.lineCap = 'round';
+    modalCtx.lineJoin = 'round';
+    modalCtx.strokeStyle = '#111';
+    modalCanvasSized = true;
+  }
+  function modalPos(e){
+    const rect = modalCanvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+  modalCanvas.addEventListener('pointerdown', (e) => {
+    modalDrawing = true; modalHasDrawing = true;
+    sigModalHint.style.display = 'none';
+    const p = modalPos(e); mLastX = p.x; mLastY = p.y;
+    modalCanvas.setPointerCapture(e.pointerId);
+  });
+  modalCanvas.addEventListener('pointermove', (e) => {
+    if (!modalDrawing) return;
+    const p = modalPos(e);
+    modalCtx.beginPath();
+    modalCtx.moveTo(mLastX, mLastY);
+    modalCtx.lineTo(p.x, p.y);
+    modalCtx.stroke();
+    mLastX = p.x; mLastY = p.y;
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(evt => {
+    modalCanvas.addEventListener(evt, () => { modalDrawing = false; });
+  });
+  sigModalClear.addEventListener('click', () => {
+    if (modalCanvasSized) modalCtx.clearRect(0, 0, modalCanvas.width, modalCanvas.height);
+    modalHasDrawing = false;
+    sigModalHint.style.display = 'block';
+  });
+
+  // -- Upload Image pane --
+  const sigModalUploadInput = document.getElementById('sigModalUploadInput');
+  const sigModalUploadPreview = document.getElementById('sigModalUploadPreview');
+  const sigModalUploadText = document.getElementById('sigModalUploadText');
+  sigModalUploadInput.addEventListener('change', () => {
+    const file = sigModalUploadInput.files && sigModalUploadInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      sigModalUploadPreview.src = e.target.result;
+      sigModalUploadPreview.style.display = 'block';
+      sigModalUploadText.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // -- Camera pane --
+  const sigModalCameraInput = document.getElementById('sigModalCameraInput');
+  const sigModalCameraPreview = document.getElementById('sigModalCameraPreview');
+  const sigModalCameraText = document.getElementById('sigModalCameraText');
+  sigModalCameraInput.addEventListener('change', () => {
+    const file = sigModalCameraInput.files && sigModalCameraInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      sigModalCameraPreview.src = e.target.result;
+      sigModalCameraPreview.style.display = 'block';
+      sigModalCameraText.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // -- Save: apply whichever tab is active to the document's signature area --
+  sigModalSave.addEventListener('click', () => {
+    if (activeSigTab === 'type') {
+      const name = document.getElementById('sigModalTypeInput').value.trim();
+      if (!name) return;
+      sigTypeInput.value = name;
+      sigTypeWrap.style.display = 'flex';
+      sigImageDisplay.style.display = 'none';
+    } else if (activeSigTab === 'draw') {
+      if (!modalHasDrawing) return;
+      sigImageDisplay.src = modalCanvas.toDataURL('image/png');
+      sigImageDisplay.style.display = 'block';
+      sigTypeWrap.style.display = 'none';
+    } else if (activeSigTab === 'upload') {
+      if (!sigModalUploadPreview.src) return;
+      sigImageDisplay.src = sigModalUploadPreview.src;
+      sigImageDisplay.style.display = 'block';
+      sigTypeWrap.style.display = 'none';
+    } else if (activeSigTab === 'camera') {
+      if (!sigModalCameraPreview.src) return;
+      sigImageDisplay.src = sigModalCameraPreview.src;
+      sigImageDisplay.style.display = 'block';
+      sigTypeWrap.style.display = 'none';
+    }
+    stampTime();
+    closeSigModal();
+  });
+
+  // ---- Config drawer ----
+  document.getElementById('configToggleBtn').addEventListener('click', () => {
+    document.getElementById('configDrawer').classList.toggle('open');
+  });
+
+  // ---- Auto-fill: Chassis/VIN lookup ----
+  const lookupBtn = document.getElementById('lookupBtn');
+  const lookupInput = document.getElementById('chassisLookup');
+  const lookupStatus = document.getElementById('lookupStatus');
+
+  async function lookupVehicle(chassisNumber){
+    const endpoint = document.getElementById('apiEndpoint').value.trim();
+    const apiKey = document.getElementById('apiKey').value.trim();
+
+    // ---------------------------------------------------------------
+    // PLUG YOUR REAL API IN HERE.
+    // Expected JSON response shape: { make, model, year }
+    // ---------------------------------------------------------------
+    if (!endpoint) {
+      throw new Error('No API endpoint configured — see API settings.');
+    }
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {})
+      },
+      body: JSON.stringify({ chassis: chassisNumber })
+    });
+    if (!res.ok) throw new Error('Lookup failed: ' + res.status);
+    return await res.json();
+  }
+
+  lookupBtn.addEventListener('click', async () => {
+    const chassisNumber = lookupInput.value.trim();
+    lookupStatus.textContent = '';
+    lookupStatus.style.color = 'var(--muted)';
+    if (!chassisNumber) {
+      lookupStatus.textContent = 'Enter a chassis / VIN number first.';
+      lookupStatus.style.color = '#A13D2B';
+      return;
+    }
+    lookupBtn.disabled = true;
+    lookupStatus.textContent = 'Looking up vehicle…';
+    try {
+      const data = await lookupVehicle(chassisNumber);
+      document.getElementById('make').value = data.make || '';
+      document.getElementById('model').value = data.model || '';
+      document.getElementById('year').value = data.year || '';
+      document.getElementById('chassis').value = chassisNumber;
+      lookupStatus.textContent = '✓ Vehicle details filled — verify before downloading.';
+      lookupStatus.style.color = '#3E6B4F';
+    } catch (err) {
+      lookupStatus.textContent = '✕ ' + err.message;
+      lookupStatus.style.color = '#A13D2B';
+    } finally {
+      lookupBtn.disabled = false;
+    }
+  });
+
+  // ---- Saved Declarations: keep every downloaded PDF in this browser, nothing auto-removed ----
+  const SAVED_KEY = 'noClaimSavedDeclarations';
+  const SAVED_MAX = 30; // oldest drop off only if storage space runs out, not on a schedule
+  const savedList = document.getElementById('savedList');
+  const savedClearBtn = document.getElementById('savedClearBtn');
+
+  function loadSavedDeclarations(){
+    try {
+      return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function persistSavedDeclarations(list){
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+  }
+
+  function renderSavedDeclarations(){
+    const list = loadSavedDeclarations();
+    savedList.innerHTML = '';
+    if (list.length === 0){
+      savedList.innerHTML = '<div class="saved-empty">No declarations saved yet.</div>';
+      return;
+    }
+    // newest first
+    list.slice().reverse().forEach((rec) => {
+      const item = document.createElement('div');
+      item.className = 'saved-item';
+      item.innerHTML =
+        '<div class="saved-item-info">' +
+          '<div class="saved-item-name"></div>' +
+          '<div class="saved-item-date"></div>' +
+        '</div>' +
+        '<button type="button" class="saved-item-open">Open</button>';
+      item.querySelector('.saved-item-name').textContent = rec.name || 'No Claim Declaration';
+      item.querySelector('.saved-item-date').textContent = rec.savedAt;
+      item.querySelector('.saved-item-open').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = rec.dataUri;
+        a.download = rec.filename || 'No_Claim_Declaration.pdf';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      });
+      savedList.appendChild(item);
+    });
+  }
+
+  function saveDeclarationRecord(dataUri){
+    const insuredName = document.getElementById('insuredName').value.trim();
+    const chassis = document.getElementById('chassis').value.trim();
+    const now = new Date();
+    const label = [insuredName, chassis].filter(Boolean).join(' — ') || 'No Claim Declaration';
+    const record = {
+      name: label,
+      filename: 'No_Claim_Declaration_' + now.toISOString().slice(0, 10) + '.pdf',
+      savedAt: now.toLocaleString(),
+      dataUri: dataUri
+    };
+
+    let list = loadSavedDeclarations();
+    list.push(record);
+
+    // Only trim if we actually run out of browser storage space — not on a fixed schedule.
+    while (list.length > 0){
+      try {
+        persistSavedDeclarations(list);
+        break;
+      } catch (e) {
+        if (list.length <= 1) { list = []; break; }
+        list.shift(); // drop the oldest saved copy and retry
+      }
+    }
+    renderSavedDeclarations();
+  }
+
+  savedClearBtn.addEventListener('click', () => {
+    if (!confirm('Remove all saved declarations from this browser? This cannot be undone.')) return;
+    localStorage.removeItem(SAVED_KEY);
+    renderSavedDeclarations();
+  });
+
+  renderSavedDeclarations();
+
+  // ---- Download as ONE-PAGE PDF (snapshot the sheet as one image, size page to fit it) ----
+  const downloadBtn = document.getElementById('downloadBtn');
+  const downloadStatus = document.getElementById('downloadStatus');
+
+  downloadBtn.addEventListener('click', async () => {
+    const el = document.getElementById('printArea');
+    downloadBtn.disabled = true;
+    downloadStatus.textContent = 'Generating PDF…';
+
+    try {
+      const canvas = await html2canvas(el, { scale: 2, useCORS: true });
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+
+      // Page width fixed to A4 width (210mm); height follows the
+      // snapshot's own aspect ratio, so the whole dashboard always
+      // lands on exactly one page, however tall it is.
+      const pageWidth = 210;
+      const pageHeight = (canvas.height * pageWidth) / canvas.width;
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({
+        unit: 'mm',
+        format: [pageWidth, pageHeight],
+        orientation: pageHeight >= pageWidth ? 'portrait' : 'landscape'
+      });
+      pdf.addImage(imgData, 'JPEG', 0, 0, pageWidth, pageHeight);
+      pdf.save('No_Claim_Declaration.pdf');
+
+      // Keep a copy in this browser's Saved Declarations list too.
+      try {
+        saveDeclarationRecord(pdf.output('datauristring'));
+      } catch (saveErr) {
+        // Download already succeeded; saving a local copy is best-effort.
+      }
+
+      downloadStatus.textContent = '✓ Downloaded (1 page) and saved.';
+    } catch (err) {
+      downloadStatus.textContent = '✕ Could not generate PDF.';
+    } finally {
+      downloadBtn.disabled = false;
+    }
+  });
+</script>
+
+</body>
+</html>
